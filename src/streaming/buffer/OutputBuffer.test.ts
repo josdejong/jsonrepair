@@ -19,6 +19,27 @@ describe('OutputBuffer', () => {
     expect(chunks).toEqual(['01', '23', '45', '6'])
   })
 
+  test('should wait for the second half of a surrogate pair', () => {
+    const { chunks, buffer } = testOutputBuffer({ chunkSize: 1, bufferSize: 0 })
+
+    buffer.push('\uD83D')
+    expect(chunks).toEqual([])
+    buffer.push('\uDE00')
+    expect(chunks).toEqual(['😀'])
+  })
+
+  test('should keep the repair buffer intact when a surrogate pair extends a chunk', () => {
+    const { chunks, buffer } = testOutputBuffer({ chunkSize: 2, bufferSize: 2 })
+
+    buffer.push('a😀b')
+    expect(chunks).toEqual([])
+    buffer.push('c')
+    expect(chunks).toEqual(['a😀'])
+    buffer.remove(3, 4)
+    buffer.flush()
+    expect(chunks).toEqual(['a😀', 'c'])
+  })
+
   test('should push to the output buffer', () => {
     const { chunks, buffer } = testOutputBuffer()
 

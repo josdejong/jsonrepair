@@ -156,7 +156,7 @@ The streaming API is availabe in `jsonrepair/stream` and can be used in a [Node.
 jsonrepairTransform(options?: { chunkSize?: number, bufferSize?: number }) : Transform
 ```
 
-The option `chunkSize` determines the size of the chunks that the transform outputs, and is `65536` bytes by default. Changing `chunkSize` can influcence the performance. 
+The option `chunkSize` sets the target size of each output chunk in UTF-16 code units. The default is `65536`. A chunk can contain one extra code unit to keep a surrogate pair together. The size in UTF-8 bytes depends on the characters in the chunk. The choice of `chunkSize` can affect performance.
 
 The option `bufferSize` determines how many bytes of the input and output stream are kept in memory and is also `65536` bytes by default. This buffer is used as a "moving window" on the input and output. This is necessary because `jsonrepair` must look ahead or look back to see what to fix, and it must sometimes walk back the generated output to insert a missing comma for example. The `bufferSize` must be larger than the length of the largest string and whitespace in the JSON data, otherwise, and error is thrown when processing the data. Making `bufferSize` very large will result in more memory usage and less performance.
 

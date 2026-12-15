@@ -1,4 +1,5 @@
 import { isWhitespace } from '../../utils/stringUtils.js'
+import { codeHighSurrogateEnd, codeHighSurrogateStart } from '../types/utf16.types.js'
 
 export interface OutputBuffer {
   push: (text: string) => void
@@ -29,10 +30,18 @@ export function createOutputBuffer({
 
   function flushChunks(minSize = bufferSize) {
     while (buffer.length >= minSize + chunkSize) {
-      const chunk = buffer.substring(0, chunkSize)
-      write(chunk)
-      offset += chunkSize
-      buffer = buffer.substring(chunkSize)
+      // Keep a surrogate pair together without taking space from the repair buffer.
+      const lastCodeUnit = buffer.charCodeAt(chunkSize - 1)
+      const endsWithHighSurrogate =
+        lastCodeUnit >= codeHighSurrogateStart && lastCodeUnit <= codeHighSurrogateEnd
+      const end = endsWithHighSurrogate ? chunkSize + 1 : chunkSize
+      if (buffer.length < minSize + end) {
+        break
+      }
+
+      write(buffer.substring(0, end))
+      offset += end
+      buffer = buffer.substring(end)
     }
   }
 
