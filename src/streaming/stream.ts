@@ -1,4 +1,5 @@
 import { Transform } from 'node:stream'
+import { StringDecoder } from 'node:string_decoder'
 import { jsonrepairCore } from './core.js'
 
 export interface JsonRepairTransformOptions {
@@ -7,6 +8,7 @@ export interface JsonRepairTransformOptions {
 }
 
 export function jsonrepairTransform(options?: JsonRepairTransformOptions): Transform {
+  const decoder = new StringDecoder('utf8')
   const repair = jsonrepairCore({
     onData: (chunk) => transform.push(chunk),
     bufferSize: options?.bufferSize,
@@ -16,7 +18,7 @@ export function jsonrepairTransform(options?: JsonRepairTransformOptions): Trans
   const transform = new Transform({
     transform(chunk, _encoding, callback) {
       try {
-        repair.transform(chunk.toString())
+        repair.transform(decoder.write(chunk))
       } catch (err) {
         this.emit('error', err)
       } finally {
@@ -26,6 +28,10 @@ export function jsonrepairTransform(options?: JsonRepairTransformOptions): Trans
 
     flush(callback) {
       try {
+        const remainingText = decoder.end()
+        if (remainingText) {
+          repair.transform(remainingText)
+        }
         repair.flush()
       } catch (err) {
         this.emit('error', err)
