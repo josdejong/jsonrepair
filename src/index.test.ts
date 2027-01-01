@@ -899,6 +899,28 @@ describe('jsonrepair streaming', () => {
   })
 })
 
+describe('jsonrepair performance', () => {
+  test('should add many missing commas in linear time', () => {
+    const size = 100_000
+    const start = performance.now()
+
+    expect(jsonRepairRegular(`{${'"a":1 '.repeat(size)}"a":1}`)).toBe(
+      `{${'"a":1, '.repeat(size)}"a":1}`
+    )
+    expect(jsonRepairRegular(`[${'1 '.repeat(size)}1]`)).toBe(`[${'1, '.repeat(size)}1]`)
+    expect(jsonRepairRegular(`${'{}\n'.repeat(size)}{}`)).toBe(`[\n${'{},\n'.repeat(size)}{}\n]`)
+
+    // generous bound: quadratic repair takes several times longer than this
+    expect(performance.now() - start).toBeLessThan(3000)
+  })
+
+  test('should keep the previous value when a function call has no argument', () => {
+    const key = `"${'a'.repeat(1000)}"`
+
+    expect(jsonRepairRegular(`{${key}: [ foo(`)).toBe(`{${key}: []} `)
+  })
+})
+
 function createStreamingRepairWrapper(): (input: string) => string {
   return function jsonrepair(text: string): string {
     let output = ''

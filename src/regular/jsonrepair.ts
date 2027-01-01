@@ -70,6 +70,7 @@ const escapeCharacters: { [key: string]: string } = {
 export function jsonrepair(text: string): string {
   let i = 0 // current index in text
   let output = '' // generated output
+  let emptyCall = false // a function call like `foo(` writes nothing
 
   parseMarkdownCodeBlock(['```', '[```', '{```'])
 
@@ -226,6 +227,19 @@ export function jsonrepair(text: string): string {
     return false
   }
 
+  // Detach a long output before parsing the next value: reading a concatenated
+  // string flattens all of it, which made repairs quadratic
+  function detachOutput(): string {
+    emptyCall = false
+    if (output.length < 1000) {
+      return ''
+    }
+
+    const previous = output
+    output = ''
+    return previous
+  }
+
   function parseCharacter(char: string): boolean {
     if (text[i] === char) {
       output += text[i]
@@ -282,6 +296,7 @@ export function jsonrepair(text: string): string {
         parseWhitespaceAndSkipComments()
       }
 
+      let head = '' // detached output
       let initial = true
       while (i < text.length && text[i] !== '}') {
         let processedComma: boolean
@@ -298,8 +313,10 @@ export function jsonrepair(text: string): string {
 
         skipEllipsis()
 
+        const previous = detachOutput()
         const processedKey = parseString() || parseUnquotedString(true)
         if (!processedKey) {
+          output = previous + output
           if (
             text[i] === '}' ||
             text[i] === '{' ||
@@ -315,6 +332,11 @@ export function jsonrepair(text: string): string {
             throwObjectKeyExpected()
           }
           break
+        }
+        if (emptyCall) {
+          output = previous + output
+        } else {
+          head += previous
         }
 
         parseWhitespaceAndSkipComments()
@@ -348,6 +370,7 @@ export function jsonrepair(text: string): string {
         // repair missing end bracket
         output = insertBeforeLastWhitespace(output, '}')
       }
+      output = head + output
 
       return true
     }
@@ -369,6 +392,7 @@ export function jsonrepair(text: string): string {
         parseWhitespaceAndSkipComments()
       }
 
+      let head = ''
       let initial = true
       while (i < text.length && text[i] !== ']') {
         if (!initial) {
@@ -381,13 +405,20 @@ export function jsonrepair(text: string): string {
 
         skipEllipsis()
 
+        const previous = detachOutput()
         const processedValue = parseValue()
         if (!processedValue) {
+          output = previous + output
           // repair trailing comma
           if (!initial) {
             output = stripLastOccurrence(output, ',')
           }
           break
+        }
+        if (emptyCall) {
+          output = previous + output
+        } else {
+          head += previous
         }
 
         initial = false
@@ -400,6 +431,7 @@ export function jsonrepair(text: string): string {
         // repair missing closing array bracket
         output = insertBeforeLastWhitespace(output, ']')
       }
+      output = head + output
 
       return true
     }
@@ -413,6 +445,7 @@ export function jsonrepair(text: string): string {
    */
   function parseNewlineDelimitedJSON() {
     // repair NDJSON
+    let head = ''
     let initial = true
     let processedValue = true
     while (processedValue) {
@@ -427,7 +460,13 @@ export function jsonrepair(text: string): string {
         initial = false
       }
 
+      const previous = detachOutput()
       processedValue = parseValue()
+      if (processedValue && !emptyCall) {
+        head += previous
+      } else {
+        output = previous + output
+      }
     }
 
     if (!processedValue) {
@@ -436,7 +475,7 @@ export function jsonrepair(text: string): string {
     }
 
     // repair: wrap the output inside array brackets
-    output = `[\n${output}\n]`
+    output = `[\n${head}${output}\n]`
   }
 
   /**
@@ -847,7 +886,9 @@ export function jsonrepair(text: string): string {
         // repair a JSONP function call like callback({...});
         i = j + 1
 
-        parseValue()
+        if (!parseValue()) {
+          emptyCall = true
+        }
 
         if (text[i] === ')') {
           // repair: skip close bracket of function call
